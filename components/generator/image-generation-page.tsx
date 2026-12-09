@@ -127,6 +127,20 @@ export function ImageGenerationPage({
   const [imageSize, setImageSize] = useState<string>('1K');
   const [quality, setQuality] = useState<string>(DEFAULT_IMAGE_QUALITY);
   const [prompt, setPrompt] = useState('');
+  const pageRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const input = promptRef.current;
+    const page = pageRef.current;
+    if (!input || !page) return;
+
+    const observer = new ResizeObserver(() => {
+      const defaultHeight = parseFloat(getComputedStyle(input).getPropertyValue('--prompt-height'));
+      page.style.setProperty('--prompt-growth', `${input.offsetHeight - defaultHeight}px`);
+    });
+    observer.observe(input);
+    return () => observer.disconnect();
+  }, []);
   const [images, setImages] = useState<Array<{ file: File; preview: string }>>([]);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -848,9 +862,10 @@ export function ImageGenerationPage({
 
   return (
     <div
+      ref={pageRef}
       className={cn(
-        'flex w-full flex-col',
-        embedded ? 'h-full min-h-0' : 'max-w-7xl mx-auto lg:h-[calc(100vh-100px)]'
+        'flex w-full flex-col [--prompt-height:100px] lg:h-[calc(100vh-100px+var(--prompt-growth,0px))]',
+        !embedded && 'max-w-7xl mx-auto'
       )}
     >
       {!embedded && (
@@ -940,10 +955,11 @@ export function ImageGenerationPage({
 
             <div className="flex-1 relative">
               <textarea
+                ref={promptRef}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="描述你想要生成的图像..."
-                className="w-full h-[100px] min-h-20 max-h-[33dvh] px-3 py-2 bg-input/70 border border-border/70 text-foreground rounded-lg resize-y text-sm focus:outline-none focus:border-border focus:ring-2 focus:ring-ring/30"
+                className="w-full h-[var(--prompt-height)] min-h-20 px-3 py-2 bg-input/70 border border-border/70 text-foreground rounded-lg resize-y text-sm focus:outline-none focus:border-border focus:ring-2 focus:ring-ring/30"
               />
             </div>
           </div>
@@ -1085,7 +1101,7 @@ export function ImageGenerationPage({
         </div>
       </div>
 
-      <div className="order-1 flex-1 min-h-0 overflow-hidden">
+      <div className="order-1 lg:min-h-48 lg:flex-1 lg:overflow-hidden">
         <ResultGallery
           generations={generations}
           tasks={tasks}

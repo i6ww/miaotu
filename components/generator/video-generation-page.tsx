@@ -1233,7 +1233,7 @@ export function VideoGenerationView({
     <div
       className={cn(
         'flex w-full flex-col',
-        embedded ? 'h-full min-h-0' : 'max-w-7xl mx-auto lg:h-[calc(100vh-100px)]'
+        !embedded && 'max-w-7xl mx-auto'
       )}
     >
       {!embedded && (
@@ -1339,7 +1339,7 @@ export function VideoGenerationView({
                 onChange={(e) => handlePromptChange(e, setPrompt)}
                 onKeyUp={canMentionCharacterCards ? handlePromptKeyUp : undefined}
                 placeholder={isSoraChannel ? '描述视频动态，或拖入图片生成图生视频... 输入 @ 引用角色卡' : '描述视频动态，或拖入图片生成图生视频...'}
-                className="w-full h-20 px-3 py-2 bg-input/70 border border-border/70 text-foreground rounded-lg resize-none text-sm focus:outline-none focus:border-border focus:ring-2 focus:ring-ring/30"
+                className="w-full h-20 min-h-20 px-3 py-2 bg-input/70 border border-border/70 text-foreground rounded-lg resize-y text-sm focus:outline-none focus:border-border focus:ring-2 focus:ring-ring/30"
               />
 
               {/* @ 触发的角色卡弹出菜单，仅 sora 渠道显示 */}
@@ -1571,7 +1571,7 @@ export function VideoGenerationView({
       </div>
 
       {/* 结果区域 - 移动端在下面，桌面端在上面 */}
-      <div className="order-1 flex-1 min-h-0 overflow-hidden">
+      <div className="order-1 shrink-0">
         {tasks.filter(task => task.errorMessage?.startsWith('Video generated; saving failed:')).map(task => (
           <div key={task.id} className="flex items-center justify-between gap-3 p-2 text-sm">
             <span>{'\u89c6\u9891\u5df2\u751f\u6210\uff0c\u4fdd\u5b58\u5931\u8d25\u3002\u91cd\u65b0\u4fdd\u5b58\u6210\u529f\u540e\u5c06\u6309\u539f\u8ba2\u5355\u79ef\u5206\u7ed3\u7b97\u3002'} {task.prompt}</span>
@@ -1588,18 +1588,17 @@ export function VideoGenerationView({
             }}>{savingId === task.id ? '保存中…' : '重新保存'}</button>
           </div>
         ))}
-        {tasks.filter(task => task.status === 'processing' && availableModels.some(m => m.id === task.modelId && m.channelType === 'vividai')).map(task =>
-          <div key={task.id} className="px-3 py-1 text-xs">{task.progress === 95 ? '保存视频' : '生成中'} · {task.prompt}</div>
-        )}
-        <ResultGallery
-          generations={generations}
-          tasks={tasks}
-          onRemoveTask={handleRemoveTask}
-          onClearFailedTasks={handleClearFailedTasks}
-          onRemoveGeneration={handleRemoveGeneration}
-          busyGenerationId={busyGenerationId}
-          clearingFailedTasks={clearingFailedTasks}
-        />
+        <div className="lg:h-[clamp(18rem,42vh,36rem)]">
+          <ResultGallery
+            generations={generations}
+            tasks={tasks}
+            onRemoveTask={handleRemoveTask}
+            onClearFailedTasks={handleClearFailedTasks}
+            onRemoveGeneration={handleRemoveGeneration}
+            busyGenerationId={busyGenerationId}
+            clearingFailedTasks={clearingFailedTasks}
+          />
+        </div>
       </div>
     </div>
   );

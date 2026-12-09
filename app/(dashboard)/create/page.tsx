@@ -221,34 +221,30 @@ export default function CreatePage() {
   }, []);
 
   return (
-    <div className="max-w-7xl mx-auto flex h-[calc(100vh-100px)] flex-col">
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <div className={cn('h-full min-h-0')}>
-          {mode === 'image' ? (
-            <ImageGenerationPage
-              embedded
-              isActive
-              createModeSwitcher={
-                <CreateModeSwitcher mode={mode} onChange={handleTabChange} />
-              }
-              externalReference={imageReference}
-              onClearExternalReference={() => setImageReference(null)}
-              onReuseGeneration={handleReuseGeneration}
-              onGenerationDeleted={clearReferenceForGeneration}
-            />
-          ) : (
-            <VideoGenerationView
-              embedded
-              isActive
-              createModeSwitcher={
-                <CreateModeSwitcher mode={mode} onChange={handleTabChange} />
-              }
-              externalReference={videoReference}
-              onExternalReferenceChange={setVideoReference}
-            />
-          )}
-        </div>
-      </div>
+    <div className="max-w-7xl mx-auto">
+      {mode === 'image' ? (
+        <ImageGenerationPage
+          embedded
+          isActive
+          createModeSwitcher={
+            <CreateModeSwitcher mode={mode} onChange={handleTabChange} />
+          }
+          externalReference={imageReference}
+          onClearExternalReference={() => setImageReference(null)}
+          onReuseGeneration={handleReuseGeneration}
+          onGenerationDeleted={clearReferenceForGeneration}
+        />
+      ) : (
+        <VideoGenerationView
+          embedded
+          isActive
+          createModeSwitcher={
+            <CreateModeSwitcher mode={mode} onChange={handleTabChange} />
+          }
+          externalReference={videoReference}
+          onExternalReferenceChange={setVideoReference}
+        />
+      )}
     </div>
   );
 }
