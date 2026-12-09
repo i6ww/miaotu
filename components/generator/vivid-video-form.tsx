@@ -232,6 +232,6 @@ export function VividVideoForm({ model, modelPicker, prompt, setPrompt, onSubmit
         {stage || ('生成视频 · ' + (chosen?.cost ?? '—') + ' 积分')}
       </button>
     </div>
-    {(issue || error) && <p role="alert" className="text-sm text-red-400">{error || issue} {!spec && <button onClick={() => setReload(n => n+1)}>重新读取模型</button>}</p>}
+    {(issue || error) && <p role="alert" className="text-sm text-red-800 dark:text-red-400">{error || issue} {!spec && <button onClick={() => setReload(n => n+1)}>重新读取模型</button>}</p>}
   </fieldset>;
 }

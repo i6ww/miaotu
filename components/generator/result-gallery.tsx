@@ -429,16 +429,16 @@ export function ResultGallery({
                   onClick={() => task.errorMessage && setSelectedFailedTask(task)}
                 >
                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-red-500/10 px-4 text-center">
-                    <AlertCircle className="w-8 h-8 text-red-300 mb-2" />
-                    <p className="text-xs text-red-300">
+                    <AlertCircle className="w-8 h-8 text-red-800 dark:text-red-300 mb-2" />
+                    <p className="text-xs text-red-800 dark:text-red-300">
                       {task.status === 'cancelled' ? '已取消' : '生成失败'}
                     </p>
                     {task.errorMessage && (
                       <>
-                        <p className="text-xs text-red-300/70 mt-1 px-4 text-center truncate max-w-full">
+                        <p className="text-xs text-red-800 dark:text-red-300 mt-1 px-4 text-center truncate max-w-full">
                           {getGenerationErrorCopy(task.errorMessage).reason}
                         </p>
-                        <p className="text-[10px] text-red-300/50 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <p className="text-[10px] text-red-800 dark:text-red-300 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           点击查看详情
                         </p>
                       </>
@@ -699,7 +699,7 @@ export function ResultGallery({
           >
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-red-500/20 rounded-xl flex items-center justify-center">
-                <AlertCircle className="w-5 h-5 text-red-400" />
+                <AlertCircle className="w-5 h-5 text-red-800 dark:text-red-400" />
               </div>
               <div>
                 <h2 id="error-modal-title" className="text-lg font-medium text-foreground">
@@ -715,7 +715,7 @@ export function ResultGallery({
               <div>
                 <p className="text-xs text-foreground/50 mb-1">失败原因</p>
                 <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
-                  <p className="text-sm text-red-300 whitespace-pre-wrap break-words">
+                  <p className="text-sm text-red-800 dark:text-red-300 whitespace-pre-wrap break-words">
                     {selectedFailedTaskError?.reason}
                   </p>
                 </div>

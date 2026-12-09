@@ -110,7 +110,7 @@ function statusLabel(status: BatchTaskStatus): string {
 
 function statusClass(status: BatchTaskStatus): string {
   if (status === 'completed') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25';
-  if (status === 'failed') return 'bg-red-500/15 text-red-300 border-red-500/25';
+  if (status === 'failed') return 'bg-red-500/15 text-red-800 dark:text-red-300 border-red-500/25';
   if (status === 'processing') return 'bg-sky-500/15 text-sky-300 border-sky-500/25';
   if (status === 'pending' || status === 'submitting') return 'bg-amber-500/15 text-amber-300 border-amber-500/25';
   return 'bg-card/70 text-foreground/50 border-border/70';
@@ -971,7 +971,7 @@ export function BatchImageGenerationPage() {
                         <p className="font-semibold">{batch.active}</p>
                         <p className="text-[10px] opacity-70">{'\u8fdb\u884c'}</p>
                       </div>
-                      <div className="rounded-md bg-red-500/10 py-1.5 text-red-300">
+                      <div className="rounded-md bg-red-500/10 py-1.5 text-red-800 dark:text-red-300">
                         <p className="font-semibold">{batch.failed}</p>
                         <p className="text-[10px] opacity-70">{'\u5931\u8d25'}</p>
                       </div>

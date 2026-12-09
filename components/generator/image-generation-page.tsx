@@ -881,7 +881,7 @@ export function ImageGenerationPage({
               className={cn(
                 'px-3 py-1.5 rounded-lg border text-xs lg:text-sm',
                 isImageLimitReached
-                  ? 'bg-red-500/10 border-red-500/30 text-red-400'
+                  ? 'bg-red-500/10 border-red-500/30 text-red-800 dark:text-red-400'
                   : 'bg-card/60 border-border/70 text-foreground/60'
               )}
             >
@@ -897,7 +897,7 @@ export function ImageGenerationPage({
             className={cn(
               'px-3 py-1.5 rounded-lg border text-xs',
               isImageLimitReached
-                ? 'bg-red-500/10 border-red-500/30 text-red-400'
+                ? 'bg-red-500/10 border-red-500/30 text-red-800 dark:text-red-400'
                 : 'bg-card/60 border-border/70 text-foreground/60'
             )}
           >
@@ -915,8 +915,8 @@ export function ImageGenerationPage({
 
       {isImageLimitReached && (
         <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center gap-3 mb-4 shrink-0">
-          <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
-          <p className="text-sm text-red-300">今日图像生成次数已达上限，请明天再试</p>
+          <AlertCircle className="w-5 h-5 text-red-800 dark:text-red-400 flex-shrink-0" />
+          <p className="text-sm text-red-800 dark:text-red-300">今日图像生成次数已达上限，请明天再试</p>
         </div>
       )}
 
