@@ -16,6 +16,7 @@ export function GenerationErrorAlert({
   compact = false,
 }: GenerationErrorAlertProps) {
   const copy: FriendlyGenerationError = getGenerationErrorCopy(error);
+  const originalMessage = error instanceof Error ? error.message : String(error || '');
 
   return (
     <div
@@ -37,6 +38,16 @@ export function GenerationErrorAlert({
           <p className={cn('text-red-100/65', compact ? 'text-xs' : 'text-sm')}>
             {copy.suggestion}
           </p>
+          {originalMessage && (
+            <details className="pt-1">
+              <summary className={cn('cursor-pointer text-red-100/70', compact ? 'text-xs' : 'text-sm')}>
+                完整错误信息
+              </summary>
+              <pre className={cn('mt-1 whitespace-pre-wrap break-words font-sans text-red-100/80', compact ? 'text-[11px]' : 'text-xs')}>
+                {originalMessage}
+              </pre>
+            </details>
+          )}
         </div>
       </div>
     </div>

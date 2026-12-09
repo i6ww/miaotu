@@ -85,6 +85,21 @@ export function getGenerationErrorCopy(error: unknown): FriendlyGenerationError 
   const lowerMsg = errMsg.toLowerCase();
   const normalized = errMsg.trim();
 
+  if (
+    /^(?:http\s+)?451\b|\(451\)|(?:status|code|http|request failed)[\s"':=]+451\b/i.test(normalized) ||
+    lowerMsg.includes('content policy') ||
+    lowerMsg.includes('content_policy') ||
+    lowerMsg.includes('moderation') ||
+    lowerMsg.includes('safety policy') ||
+    lowerMsg.includes('unsafe content')
+  ) {
+    return {
+      title: '内容安全审核未通过',
+      reason: '提示词或参考图可能触发了上游内容安全审核。',
+      suggestion: '请查看下方完整错误信息，修改提示词或更换参考图后再试。',
+    };
+  }
+
   if (normalized.includes('积分不足') || lowerMsg.includes('insufficient balance')) {
     const points = normalized.match(/at least\s+(\d+)\s+points/i)?.[1];
     return {

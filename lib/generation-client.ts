@@ -1,7 +1,6 @@
 import type { Generation } from '@/types';
 import {
   GENERATION_SUBMIT_TIMEOUT_MS,
-  getFriendlyErrorMessage,
   getPollingInterval,
   isTransientError,
   shouldContinuePolling,
@@ -415,7 +414,7 @@ export async function pollGenerationTask(
 
       if (payload.status === 'failed' || payload.status === 'cancelled') {
         if (await completeIfAlreadyFinished()) return;
-        await onFailed(getFriendlyErrorMessage(payload.errorMessage || '图片生成失败，请稍后重试'), payload);
+        await onFailed(payload.errorMessage || '图片生成失败，请稍后重试', payload);
         return;
       }
 
@@ -442,7 +441,7 @@ export async function pollGenerationTask(
       }
 
       if (await completeIfAlreadyFinished()) return;
-      await onFailed(getFriendlyErrorMessage(message));
+      await onFailed(message);
       return;
     }
   }

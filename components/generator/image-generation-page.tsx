@@ -943,7 +943,7 @@ export function ImageGenerationPage({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="描述你想要生成的图像..."
-                className="w-full h-20 px-3 py-2 bg-input/70 border border-border/70 text-foreground rounded-lg resize-none text-sm focus:outline-none focus:border-border focus:ring-2 focus:ring-ring/30"
+                className="w-full h-[100px] min-h-20 max-h-[33dvh] px-3 py-2 bg-input/70 border border-border/70 text-foreground rounded-lg resize-y text-sm focus:outline-none focus:border-border focus:ring-2 focus:ring-ring/30"
               />
             </div>
           </div>

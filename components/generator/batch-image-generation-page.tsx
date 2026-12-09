@@ -866,7 +866,7 @@ export function BatchImageGenerationPage() {
                 onChange={(event) => setPromptImport(event.target.value)}
                 rows={6}
                 placeholder={'\u672a\u6765\u57ce\u5e02\u591c\u666f\n\u4e2d\u5f0f\u8282\u65e5\u6d77\u62a5\n\u4ea7\u54c1\u6444\u5f71\uff0c\u767d\u8272\u80cc\u666f'}
-                className="w-full resize-none rounded-lg border border-border/70 bg-input/70 px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/60 focus:border-border focus:ring-2 focus:ring-ring/30"
+                className="w-full min-h-16 resize-y rounded-lg border border-border/70 bg-input/70 px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/60 focus:border-border focus:ring-2 focus:ring-ring/30"
               />
               <button
                 type="button"
@@ -1130,9 +1130,9 @@ function TaskCard({
       <textarea
         value={task.prompt}
         onChange={(event) => onPromptChange(event.target.value)}
-        rows={2}
+        rows={3}
         placeholder={'\u8f93\u5165\u63d0\u793a\u8bcd...'}
-        className="mt-2.5 w-full resize-none rounded-lg border border-border/70 bg-input/70 px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/60 focus:border-border focus:ring-2 focus:ring-ring/30"
+        className="mt-2.5 w-full min-h-16 resize-y rounded-lg border border-border/70 bg-input/70 px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/60 focus:border-border focus:ring-2 focus:ring-ring/30"
       />
 
       {task.error && (

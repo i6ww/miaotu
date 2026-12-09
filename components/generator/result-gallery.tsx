@@ -694,7 +694,7 @@ export function ResultGallery({
           aria-labelledby="error-modal-title"
         >
           <div
-            className="bg-card/95 border border-red-500/30 rounded-2xl p-6 w-full max-w-md"
+            className="bg-card/95 border border-red-500/30 rounded-2xl p-6 w-full max-w-md max-h-[90dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 mb-4">
@@ -720,6 +720,17 @@ export function ResultGallery({
                   </p>
                 </div>
               </div>
+
+              {selectedFailedTask.errorMessage && (
+                <div>
+                  <p className="text-xs text-foreground/50 mb-1">完整错误信息</p>
+                  <div className="max-h-56 overflow-y-auto p-3 bg-card/60 border border-border/70 rounded-lg">
+                    <pre className="text-sm text-foreground/75 whitespace-pre-wrap break-words font-sans">
+                      {selectedFailedTask.errorMessage}
+                    </pre>
+                  </div>
+                </div>
+              )}
 
               {selectedFailedTaskError?.suggestion && (
                 <div>
