@@ -1,7 +1,8 @@
+import { vividModels, type VividModel } from '@/lib/vividai';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { createVideoModel, getVideoChannel, getVideoModels } from '@/lib/db';
+import { createVideoModel, updateVideoModel, getVideoChannel, getVideoModels } from '@/lib/db';
 import {
   buildVideoModelDescription,
   getVeoDisplayName,
@@ -13,6 +14,7 @@ import type { VideoChannel, VideoDuration, VideoModelFeatures } from '@/types';
 export const dynamic = 'force-dynamic';
 
 type RemoteModel = {
+  vivid?: VividModel;
   id: string;
   owned_by?: string;
   type?: string;
@@ -239,6 +241,20 @@ function classifyRemoteVideoModels(
   channelType: VideoChannel['type'],
   remoteModels: RemoteModel[]
 ): ClassifiedVideoModel[] {
+  if (channelType === 'vividai') {
+    return remoteModels.flatMap(({ vivid }) => {
+      if (!vivid) return [];
+      const { qualities, durations, refImages, refVideos, refAudios } = vivid;
+      const category = refImages > 1 ? 'r2v' : refImages ? 'i2v' : 't2v';
+      const prices = durations.length ? durations.map(n => ({ value: n + 's', label: n + 's', cost: 100 }))
+        : [{ value: 'default', label: 'Default', cost: 100 }];
+      return [{ apiModel: vivid.id, name: vivid.id, description: qualities.join(' / '), category, categoryLabel: CATEGORY_LABELS[category],
+        features: { textToVideo: true, imageToVideo: refImages > 0, videoToVideo: refVideos > 0, supportStyles: false,
+          vividai: { qualities, durations, refImages, refVideos, refAudios, durationMode: vivid.durationMode, refVideoSeconds: vivid.refVideoSeconds, refAudioSeconds: vivid.refAudioSeconds } },
+        aspectRatios: [{ value: 'landscape', label: '16:9' }, { value: 'portrait', label: '9:16' }],
+        defaultAspectRatio: 'landscape', durations: prices, defaultDuration: prices[0].value }];
+    });
+  }
   if (channelType === 'apexerapi') {
     return sortClassifiedModels(
       remoteModels
@@ -371,6 +387,11 @@ async function fetchChannelRemoteModels(channelId: string): Promise<{
   if (!channel) {
     throw new Error('渠道不存在');
   }
+  if (channel.type === 'vividai') {
+    if (!channel.baseUrl) throw new Error('Missing VividAI base URL');
+    const rows = await vividModels({ baseUrl: channel.baseUrl, apiKey: (channel.apiKey || '').split(',')[0].trim() }, 'video');
+    return { channelType: channel.type, models: rows.map(vivid => ({ id: vivid.id, vivid })) };
+  }
   if (channel.type !== 'flow2api' && channel.type !== 'apexerapi') {
     throw new Error('仅支持 Flow2API / adobe2api 渠道一键导入');
   }
@@ -426,7 +447,8 @@ export async function GET(request: NextRequest) {
     }
 
     const { channelType, models: remoteModels } = await fetchChannelRemoteModels(channelId);
-    const classified = mergeClassifiedModels(classifyRemoteVideoModels(channelType, remoteModels));
+    const rows = classifyRemoteVideoModels(channelType, remoteModels);
+    const classified = channelType === 'vividai' ? rows : mergeClassifiedModels(rows);
 
     const existingModels = await getVideoModels();
     const existingApiModelSet = new Set(
@@ -484,11 +506,11 @@ export async function POST(request: NextRequest) {
       classified = classified.filter(
         (model) =>
           selectedModelIds.has(model.apiModel) ||
-          selectedModelIds.has(getVeoGroupKey(model.apiModel))
+          (channelType !== 'vividai' && selectedModelIds.has(getVeoGroupKey(model.apiModel)))
       );
     }
 
-    classified = mergeClassifiedModels(classified);
+    if (channelType !== 'vividai') classified = mergeClassifiedModels(classified);
 
     if (classified.length === 0) {
       return NextResponse.json(
@@ -507,6 +529,7 @@ export async function POST(request: NextRequest) {
 
     let created = 0;
     let skipped = 0;
+    let refreshed = 0;
     const failed: string[] = [];
 
     for (const model of classified) {
@@ -515,6 +538,16 @@ export async function POST(request: NextRequest) {
         existingApiModels.has(model.apiModel) ||
         sourceModelIds.some((sourceModelId) => existingApiModels.has(sourceModelId))
       ) {
+        const previous = channelType === 'vividai' && existing.find(entry => entry.channelId === channelId && entry.apiModel === model.apiModel);
+        if (previous) {
+          const durations = model.durations.map(option => previous.durations.find(old => old.value === option.value) || { ...option, cost: previous.durations[0]?.cost ?? option.cost });
+          await updateVideoModel(previous.id, {
+            features: { ...previous.features, ...model.features }, durations,
+            defaultDuration: durations.some(d => d.value === previous.defaultDuration) ? previous.defaultDuration : model.defaultDuration,
+          });
+          refreshed++;
+          continue;
+        }
         skipped += 1;
         continue;
       }
@@ -530,7 +563,7 @@ export async function POST(request: NextRequest) {
           defaultAspectRatio: model.defaultAspectRatio,
           defaultDuration: model.defaultDuration,
           highlight: false,
-          enabled: true,
+          enabled: channelType !== 'vividai',
           sortOrder: existingCount + created,
         });
         existingApiModels.add(model.apiModel);
@@ -547,6 +580,7 @@ export async function POST(request: NextRequest) {
       data: {
         total: classified.length,
         created,
+        refreshed,
         skipped,
         failed,
       },

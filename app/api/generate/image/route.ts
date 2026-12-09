@@ -35,6 +35,7 @@ const MAX_REFERENCE_IMAGES = 6;
 const CLIENT_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const imageTaskCreationPromises = new Map<string, Promise<Generation>>();
 const IMAGE_TYPE_BY_CHANNEL: Record<ChannelType, GenerationType> = {
+  vividai: 'gemini-image',
   apexerapi: 'gemini-image',
   'openai-compatible': 'gemini-image',
   'openai-edits': 'gemini-image',
@@ -489,7 +490,7 @@ export async function POST(request: NextRequest) {
               channelId: channel.id,
               modelId,
               payload: queuePayload as unknown as Record<string, unknown>,
-              maxAttempts: systemConfig.generationQueue.maxAttempts,
+              maxAttempts: channel.type === 'vividai' ? 1 : systemConfig.generationQueue.maxAttempts,
             })
           );
         } catch (error) {

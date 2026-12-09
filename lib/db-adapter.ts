@@ -8,8 +8,11 @@ export type DatabaseMutationResult = {
 
 export interface DatabaseAdapter {
   execute(sql: string, params?: unknown[]): Promise<[unknown[] | DatabaseMutationResult, unknown]>;
+  executeGuardedUpdates(updates: GuardedUpdate[]): Promise<void>;
   close(): Promise<void>;
 }
+
+export type GuardedUpdate = { sql: string; params: unknown[]; onMissing: Error };
 
 function parseIntegerEnv(value: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(value || '', 10);
@@ -164,6 +167,27 @@ export class MySQLAdapter implements DatabaseAdapter {
     await this.pool.end();
   }
 
+  async executeGuardedUpdates(updates: GuardedUpdate[]): Promise<void> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      for (const update of updates) {
+        const [result] = await connection.execute(update.sql, update.params);
+        if (result.affectedRows !== 1) throw update.onMissing;
+      }
+      await connection.commit();
+    } catch (error) {
+      try {
+        await connection.rollback();
+      } catch {
+        connection.destroy();
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
   // Expose pool stats for monitoring
   getPoolStats(): { total: number; idle: number; waiting: number } {
     const pool = this.pool.pool;
@@ -297,6 +321,15 @@ export class SQLiteAdapter implements DatabaseAdapter {
 
   async close(): Promise<void> {
     this.db.close();
+  }
+
+  async executeGuardedUpdates(updates: GuardedUpdate[]): Promise<void> {
+    this.db.transaction(() => {
+      for (const update of updates) {
+        const result = this.db.prepare(update.sql).run(...this.convertParams(update.params));
+        if (result.changes !== 1) throw update.onMissing;
+      }
+    }).immediate();
   }
 }
 

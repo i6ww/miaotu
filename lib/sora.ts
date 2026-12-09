@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import { vividJob } from './vividai';
 import { fetch as undiciFetch } from 'undici';
 import { getSystemConfig, getVideoModelWithChannel } from './db';
 import type { SoraGenerateRequest, GenerateResult, VideoChannel, VideoModel } from '@/types';
@@ -1744,6 +1745,20 @@ async function generateByVideoModel(
   }
 
   const channelType = channel.type;
+  if (channelType === 'vividai') {
+    const baseUrl = model.baseUrl || channel.baseUrl;
+    const apiKey = (model.apiKey || channel.apiKey || '').split(',')[0].trim();
+    if (!baseUrl || !apiKey) throw new Error('Missing VividAI channel credentials');
+    const ratio = request.aspectRatio || model.defaultAspectRatio;
+    const duration = request.vividDuration;
+    const job = await vividJob({ baseUrl, apiKey }, {
+      model: model.apiModel, prompt: request.prompt, quality: request.vividQuality, duration,
+      ratio: ratio === 'landscape' ? '16:9' : ratio === 'portrait' ? '9:16' : ratio,
+      refs: request.vividReferenceKeys || [],
+    }, request.onVividJob, 'video');
+    return { type: 'sora-video', url: job.url, videoId: job.jobId, videoChannelId: channel.id,
+      cost: resolveVideoGenerationCost((await getSystemConfig()).pricing, request, model) };
+  }
   if (channelType === 'minimax-h3') {
     return generateViaMinimaxH3(channel, model, request, onProgress);
   }

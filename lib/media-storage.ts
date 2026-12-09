@@ -8,6 +8,7 @@ import {
   uploadBufferToImageBucket,
   uploadToPicUI,
 } from './picui';
+import { fetchExternalBuffer } from './safe-fetch';
 import { fetchWithRetry } from './http-retry';
 
 // ========================================
@@ -232,6 +233,26 @@ export async function saveMediaAsync(
 ): Promise<string> {
   const result = await saveMediaWithMetrics(id, dataUrl, options);
   return result.url;
+}
+
+export async function saveTemporaryVideo(id: string, url: string): Promise<string> {
+  const { buffer, contentType } = await fetchExternalBuffer(url, {
+    maxBytes: MAX_REMOTE_MEDIA_BYTES,
+    timeoutMs: 120000,
+  });
+  const mimeType = contentType.split(';')[0] === 'application/octet-stream' ? 'video/mp4' : contentType.split(';')[0];
+  if (!mimeType.startsWith('video/')) throw new Error('Unexpected video result MIME type: ' + mimeType);
+  const filename = id + '.' + getExtension(mimeType);
+  try {
+    const uploaded = await uploadBufferToS3CompatibleBucket(buffer, mimeType, filename, { requirePublicBaseUrl: true });
+    if (uploaded) return uploaded;
+  } catch (error) {
+    console.warn('[MediaStorage] Failed to upload temporary video', error);
+  }
+  if (!USE_FILE_STORAGE) throw new Error('Local video storage is disabled and bucket upload failed');
+  await ensureMediaDir();
+  await fsp.writeFile(path.join(MEDIA_DIR, filename), buffer);
+  return 'file:' + filename;
 }
 
 export async function saveVideoMediaPreferS3(

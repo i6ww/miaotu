@@ -2,7 +2,7 @@
 import type { User, Generation, SystemConfig, SafeUser, PricingConfig, ChatModel, ChatSession, ChatMessage, CharacterCard, Workspace, WorkspaceData, WorkspaceSummary, ImageBucketConfig, ImageStorageConfig, EmailVerificationConfig, PaymentConfig, PaymentOrder, PaymentOrderListResult, PaymentOrderStatus, PaymentOrderSummary, ConsumptionRecord, GenerationBatchSummary, GenerationJob, GenerationQueueConfig } from '@/types';
 import { generateId } from './utils';
 import bcrypt from 'bcryptjs';
-import { createDatabaseAdapter, type DatabaseAdapter } from './db-adapter';
+import { createDatabaseAdapter, type DatabaseAdapter, type GuardedUpdate } from './db-adapter';
 import { cache, CacheKeys, CacheTTL, withCache } from './cache';
 import { buildSafeVideoModels } from './video-model-normalizer';
 
@@ -1779,6 +1779,42 @@ export async function updateGenerationIfLockedByJob(
   }
 
   return getGeneration(id);
+}
+
+export class VideoSettlementConflict extends Error {}
+export class VideoSettlementInsufficientBalance extends Error {}
+
+export async function settleVividVideoSave(
+  record: Generation,
+  outcome: { status: 'failed'; errorMessage: string } | { status: 'completed'; resultUrl: string }
+): Promise<void> {
+  const retry = outcome.status === 'completed';
+  if (record.type !== 'sora-video' || !record.params.vividJobId || !record.balancePrecharged ||
+      (retry && record.params.vividStage !== 'saving')) {
+    throw new VideoSettlementConflict('Video is not ready for settlement');
+  }
+  const cost = record.cost;
+  if (!Number.isSafeInteger(cost) || cost < 0) throw new Error('Invalid video order cost');
+  const now = Date.now();
+  const params = { ...record.params, vividStage: retry ? undefined : 'saving', progress: retry ? 100 : 95 };
+  const previousStatuses = retry ? "status = 'failed'" : "status IN ('pending', 'processing')";
+  const updates: GuardedUpdate[] = [{
+    sql: `UPDATE generations SET status = ?, params = ?, result_url = ?, error_message = ?, balance_refunded = ?, updated_at = ?
+          WHERE id = ? AND user_id = ? AND type = 'sora-video' AND balance_precharged = 1
+            AND balance_refunded = ? AND cost = ? AND ${previousStatuses}`,
+    params: [outcome.status, JSON.stringify(params), retry ? outcome.resultUrl : '',
+      retry ? '' : outcome.errorMessage, retry ? 0 : 1, now, record.id, record.userId, Number(record.balanceRefunded), cost],
+    onMissing: new VideoSettlementConflict('Video settlement state changed'),
+  }];
+  const delta = retry ? (record.balanceRefunded ? -cost : 0) : (record.balanceRefunded ? 0 : cost);
+  if (delta) {
+    updates.push({
+      sql: 'UPDATE users SET balance = balance + ?, updated_at = ? WHERE id = ? AND balance + ? >= 0',
+      params: [delta, now, record.userId, delta],
+      onMissing: retry ? new VideoSettlementInsufficientBalance('Insufficient balance') : new Error('Refund failed'),
+    });
+  }
+  await getAdapter().executeGuardedUpdates(updates);
 }
 
 export async function refundGenerationBalance(

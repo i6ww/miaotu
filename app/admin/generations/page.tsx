@@ -156,6 +156,9 @@ function getResolutionDetail(params?: GenerationParams): string | undefined {
 }
 
 function getRecordTypeInfo(record: GenerationRecord): { label: string; detail?: string } {
+  if (record.type === 'sora-video' && record.params?.model) {
+    return { label: record.params.model };
+  }
   if (
     record.type === 'gemini-image' ||
     record.type === 'zimage-image' ||

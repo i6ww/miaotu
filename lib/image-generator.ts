@@ -4,6 +4,7 @@
  */
 
 import { fetch as undiciFetch, Agent, File, FormData } from 'undici';
+import { generateVivid, vividImageData } from './vividai';
 import { getImageModelWithChannel } from './db';
 import { uploadToPicUI } from './picui';
 import { fetchWithRetry } from './http-retry';
@@ -18,6 +19,7 @@ import {
 import type { GenerateResult } from '@/types';
 
 export interface ImageGenerateRequest {
+  onVividJob?: (id: string) => Promise<void>;
   modelId: string;
   prompt: string;
   operation?: 'generation' | 'edit';
@@ -1544,6 +1546,15 @@ export async function generateImage(request: ImageGenerateRequest): Promise<Gene
   let result: GenerateResult;
 
   switch (channel.type) {
+    case 'vividai': {
+      const job = await generateVivid({ baseUrl: effectiveBaseUrl, apiKey: getNextApiKey(effectiveApiKey, channel.id) }, {
+        kind: 'image', model: model.apiModel, prompt: request.prompt, images: request.images,
+        ratio: request.aspectRatio || model.defaultAspectRatio || '1:1',
+        quality: request.imageSize || model.defaultImageSize, onJob: request.onVividJob,
+      });
+      result = { type: 'gemini-image', url: await vividImageData(job.url), cost: model.costPerGeneration };
+      break;
+    }
     case 'apexerapi':
       result = await generateWithZtyunjuanGeminiNative(
         request,

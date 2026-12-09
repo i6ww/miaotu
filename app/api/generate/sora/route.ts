@@ -8,15 +8,18 @@ import {
   resolveMinimaxH3ReferenceImageExtraCost,
   resolveVideoGenerationCost,
 } from '@/lib/sora';
-import { saveGeneration, updateUserBalance, getUserById, updateGeneration, getSystemConfig, refundGenerationBalance, getVideoModelWithChannel } from '@/lib/db';
+import { saveGeneration, updateUserBalance, getUserById, updateGeneration, getGeneration, getSystemConfig, refundGenerationBalance, getVideoModelWithChannel, settleVividVideoSave } from '@/lib/db';
 import type { Generation, SoraGenerateRequest } from '@/types';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { fetchReferenceImage } from '@/lib/reference-image';
 import { processVideoPrompt } from '@/lib/prompt-processor';
 import { assertPromptsAllowed, isPromptBlockedError } from '@/lib/prompt-blocklist';
-import { saveVideoMediaPreferS3 } from '@/lib/media-storage';
+import { verifyVideoReferences, vividVideoSpec } from '@/lib/vivid-video';
+import { saveTemporaryVideo, saveVideoMediaPreferS3 } from '@/lib/media-storage';
 import { validateMinimaxH3ReferenceMediaDuration } from '@/lib/audio-duration';
 import { fetchWithRetry } from '@/lib/http-retry';
+import { formatVividVideoError } from '@/lib/vivid-video-errors';
+import { labelReferences, promptMentions, vividPromptLengthIssue, vividReferenceIssue } from '@/lib/vivid-video-mentions';
 
 function normalizeIncomingVideoConfigObject(input: SoraGenerateRequest): SoraGenerateRequest['videoConfigObject'] {
   const raw = (input.videoConfigObject || input.video_config) as Record<string, unknown> | undefined;
@@ -207,7 +210,7 @@ async function generateWithRateLimitRetry(
       }
       return await generateWithSora(body, onProgress);
     } catch (error) {
-      if (!isRateLimitError(error) || attempt >= RATE_LIMIT_RETRIES) {
+      if (body.onVividJob || !isRateLimitError(error) || attempt >= RATE_LIMIT_RETRIES) {
         throw error;
       }
       attempt += 1;
@@ -223,12 +226,17 @@ async function processGenerationTask(
   userId: string,
   body: SoraGenerateRequest,
   prechargedCost: number,
-  publicBaseUrl?: string
+  publicBaseUrl?: string,
+  isVivid = false
 ): Promise<void> {
+  let savingVividVideo = false;
   try {
     console.log(`[Task ${generationId}] 开始处理生成任务`);
 
     const baseParams = {
+      vividStage: isVivid ? 'generating' as const : undefined,
+      ...(isVivid ? { quality: body.vividQuality } : {}),
+      vividJobId: undefined as string | undefined,
       model: body.model,
       modelId: body.modelId,
       aspectRatio: body.aspectRatio,
@@ -276,7 +284,13 @@ async function processGenerationTask(
     let processedBody = body;
     if (body.prompt && body.prompt.trim()) {
       try {
-        const processed = await processVideoPrompt(body.prompt);
+        const mentions = isVivid ? promptMentions(body.prompt) : [];
+        const processed = await processVideoPrompt(body.prompt, mentions.length > 0);
+        const lengthIssue = isVivid && vividPromptLengthIssue(processed.processedPrompt);
+        if (lengthIssue) throw new Error('\u5904\u7406\u540e\u7684' + lengthIssue);
+        if (isVivid && JSON.stringify(mentions) !== JSON.stringify(promptMentions(processed.processedPrompt))) {
+          throw new Error('提示词处理改变了参考素材引用，请调整提示词后重试。');
+        }
         promptParams = {
           originalPrompt: processed.originalPrompt,
           filteredPrompt: processed.filteredPrompt,
@@ -304,19 +318,32 @@ async function processGenerationTask(
     }
 
     // 调用 Sora API 生成内容
+    if (isVivid) {
+      processedBody.onVividJob = async (id) => {
+        baseParams.vividJobId = id;
+        await updateGeneration(generationId, { params: { ...baseParams, ...promptParams, progress: lastProgress } });
+      };
+    }
     const result = await generateWithRateLimitRetry(processedBody, onProgress, generationId);
 
-    const savedUrl = await saveVideoMediaPreferS3(generationId, result.url, { publicBaseUrl });
+    if (isVivid) {
+      savingVividVideo = true;
+      await updateGeneration(generationId, { params: { ...baseParams, ...promptParams, progress: 95, vividStage: 'saving' } });
+    }
+    const savedUrl = isVivid
+      ? await saveTemporaryVideo(generationId, result.url)
+      : await saveVideoMediaPreferS3(generationId, result.url, { publicBaseUrl });
 
     console.log(`[Task ${generationId}] 生成成功:`, savedUrl);
 
-    // 更新生成记录为完成状态
+    // Persist completion after durable storage succeeds.
     await updateGeneration(generationId, {
       status: 'completed',
       resultUrl: savedUrl,
       params: {
         ...baseParams,
         ...promptParams,
+        vividStage: undefined,
         videoId: result.videoId,
         videoChannelId: result.videoChannelId,
         permalink: result.permalink,
@@ -324,6 +351,7 @@ async function processGenerationTask(
         progress: 100,
       },
     }).catch(err => {
+      if (isVivid) throw err;
       console.error(`[Task ${generationId}] 更新完成状态失败:`, err);
     });
 
@@ -334,13 +362,22 @@ async function processGenerationTask(
     // 确保错误消息格式正确
     let errorMessage = '生成失败';
     if (error instanceof Error) {
-      errorMessage = error.message;
+      errorMessage = isVivid ? formatVividVideoError(error) : error.message;
+      if (savingVividVideo) errorMessage = 'Video generated; saving failed: ' + errorMessage;
       // 处理 cause 属性中的额外信息
       if ('cause' in error && error.cause) {
         console.error(`[Task ${generationId}] 错误原因:`, error.cause);
       }
     }
     
+    if (savingVividVideo) {
+      const record = await getGeneration(generationId);
+      if (record && (record.status === 'processing' || record.status === 'pending')) {
+        await settleVividVideoSave(record, { status: 'failed', errorMessage });
+      }
+      return;
+    }
+
     // 更新为失败状态（用 try-catch 确保不会抛出）
     try {
       await updateGeneration(generationId, {
@@ -383,7 +420,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body: SoraGenerateRequest = await request.json();
-    const hasPrompt = Boolean(body.prompt && body.prompt.trim());
+    delete body.vividReferenceKeys;
+    delete body.vividDuration;
+    const hasPrompt = typeof body.prompt === 'string' && Boolean(body.prompt.trim());
     const hasFiles = Boolean(body.files && body.files.length > 0);
     const hasReferenceUrl = Boolean(body.referenceImageUrl);
     const referenceVideoUrls = normalizeReferenceUrls(body.referenceVideoUrls);
@@ -396,14 +435,45 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (referenceVideoUrls.length > MAX_REFERENCE_VIDEO_URLS) {
+    const selectedModelConfig = body.modelId ? await getVideoModelWithChannel(body.modelId) : null;
+    const selectedModel = selectedModelConfig?.model || null;
+    const selectedChannelType = selectedModelConfig?.channel.type;
+    if (selectedChannelType === 'vividai' && selectedModel) {
+      if (!hasPrompt || hasFiles || hasReferenceUrl || referenceVideoUrls.length || referenceAudioUrls.length) {
+        return NextResponse.json({ error: 'Enter a prompt and upload local VividAI references' }, { status: 400 });
+      }
+      try {
+        body.prompt = body.prompt.trim();
+        const lengthIssue = vividPromptLengthIssue(body.prompt);
+        if (lengthIssue) throw new Error(lengthIssue);
+        const { spec } = await vividVideoSpec(selectedModel.id);
+        const references = verifyVideoReferences(body.vividReceipts || [], selectedModel.id, session.user.id, spec);
+        const referenceIssue = vividReferenceIssue(body.prompt, labelReferences(references));
+        if (referenceIssue) throw new Error(referenceIssue);
+        body.vividReferenceKeys = references.map(ref => ref.key);
+        body.vividQuality ||= spec.qualities[0];
+        if (body.vividQuality && !spec.qualities.includes(body.vividQuality)) throw new Error('Unsupported video quality');
+        body.aspectRatio ||= selectedModel.defaultAspectRatio;
+        if (!['portrait','landscape','16:9','9:16'].includes(body.aspectRatio)) throw new Error('Unsupported video ratio');
+        body.duration ||= selectedModel.defaultDuration;
+        if (spec.durations.length && !spec.durations.includes(Number(body.duration.replace(/s$/, '')))) throw new Error('Unsupported video duration');
+        body.vividDuration = spec.durations.length ? Number(body.duration.replace(/s$/, '')) : undefined;
+        body.model = selectedModel.apiModel;
+      } catch (error) {
+        return NextResponse.json({ error: formatVividVideoError(error) }, { status: 400 });
+      }
+      if (!selectedModel.durations.some(option => option.value === body.duration)) {
+        return NextResponse.json({ error: 'Unsupported video duration' }, { status: 400 });
+      }
+    }
+    if (selectedChannelType !== 'vividai' && referenceVideoUrls.length > MAX_REFERENCE_VIDEO_URLS) {
       return NextResponse.json(
         { error: `参考视频最多 ${MAX_REFERENCE_VIDEO_URLS} 条` },
         { status: 400 }
       );
     }
 
-    if (referenceAudioUrls.length > MAX_REFERENCE_AUDIO_URLS) {
+    if (selectedChannelType !== 'vividai' && referenceAudioUrls.length > MAX_REFERENCE_AUDIO_URLS) {
       return NextResponse.json(
         { error: `参考音频最多 ${MAX_REFERENCE_AUDIO_URLS} 条` },
         { status: 400 }
@@ -420,11 +490,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const selectedModelConfig = body.modelId ? await getVideoModelWithChannel(body.modelId) : null;
-    const selectedModel = selectedModelConfig?.model || null;
-    const selectedChannelType = selectedModelConfig?.channel.type;
     const hasVideoOrAudioReferences = referenceVideoUrls.length > 0 || referenceAudioUrls.length > 0;
-    if (hasVideoOrAudioReferences && selectedChannelType !== 'minimax-h3') {
+    if (hasVideoOrAudioReferences && selectedChannelType !== 'minimax-h3' && selectedChannelType !== 'vividai') {
       return NextResponse.json(
         { error: '当前模型不支持视频或音频参考' },
         { status: 400 }
@@ -437,6 +504,7 @@ export async function POST(request: NextRequest) {
     const normalizedVideoConfigObject = normalizeIncomingVideoConfigObject(body);
     const normalizedBody: SoraGenerateRequest = {
       ...body,
+      onVividJob: undefined,
       videoConfigObject: normalizedVideoConfigObject,
       video_config: normalizedVideoConfigObject,
       files: body.files ? [...body.files] : [],
@@ -581,7 +649,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 在后台异步处理（不等待完成）
-    processGenerationTask(generation.id, user.id, normalizedBody, estimatedCost, origin).catch((err) => {
+    processGenerationTask(generation.id, user.id, normalizedBody, estimatedCost, origin, selectedChannelType === 'vividai').catch((err) => {
       console.error('[API] 后台任务启动失败:', err);
     });
 

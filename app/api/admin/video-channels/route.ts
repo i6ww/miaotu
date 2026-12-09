@@ -12,6 +12,7 @@ import type { VideoChannelType } from '@/types';
 export const dynamic = 'force-dynamic';
 
 const VIDEO_CHANNEL_TYPES: VideoChannelType[] = [
+  'vividai',
   'apexerapi',
   'sora',
   'openai-compatible',
@@ -21,6 +22,7 @@ const VIDEO_CHANNEL_TYPES: VideoChannelType[] = [
 ];
 
 const VIDEO_CHANNEL_TYPE_ALIASES: Record<string, VideoChannelType> = {
+  vividai: 'vividai',
   apexerapi: 'apexerapi',
   apexer: 'apexerapi',
   apexer_api: 'apexerapi',

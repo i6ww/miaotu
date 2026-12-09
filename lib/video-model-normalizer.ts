@@ -269,6 +269,12 @@ export function buildVideoModelDescription(params: {
 }
 
 function toSafeVideoModel(model: VideoModel, channel: VideoChannel): SafeVideoModel {
+  if (channel.type === 'vividai') {
+    return { id: model.id, channelId: model.channelId, channelType: channel.type, apiModel: model.apiModel,
+      name: model.name, description: model.description, features: model.features, aspectRatios: model.aspectRatios,
+      durations: model.durations, defaultDuration: model.defaultDuration, defaultAspectRatio: model.defaultAspectRatio,
+      highlight: model.highlight, enabled: model.enabled };
+  }
   const aspectRatios = mergeVideoAspectRatios([model]);
   const isGrokModel = channel.type === 'grok2api';
   const isMinimaxH3Model = channel.type === 'minimax-h3';
@@ -393,6 +399,8 @@ export function buildSafeVideoModels(
 
   const seenNames = new Set<string>();
   return safeModels.filter((model) => {
+    // Exact VividAI model IDs may share display names with legacy presets.
+    if (model.channelType === 'vividai') return true;
     if (seenNames.has(model.name)) return false;
     seenNames.add(model.name);
     return true;

@@ -16,6 +16,7 @@ import type {
 } from '@/types';
 
 const CHANNEL_TYPES: { value: VideoChannelType; label: string }[] = [
+  { value: 'vividai', label: 'VividAI' },
   { value: 'apexerapi', label: 'adobe2api' },
   { value: 'sora', label: 'Sora API' },
   { value: 'openai-compatible', label: 'OpenAI 流式' },
@@ -45,10 +46,11 @@ type RemoteFlow2ApiModel = {
 };
 
 function supportsRemoteVideoModelImport(channel: VideoChannel): boolean {
-  return channel.type === 'flow2api' || channel.type === 'apexerapi';
+  return channel.type === 'vividai' || channel.type === 'flow2api' || channel.type === 'apexerapi';
 }
 
 function remoteVideoImportLabel(channel?: VideoChannel): string {
+  if (channel?.type === 'vividai') return 'VividAI';
   return channel?.type === 'apexerapi' ? 'adobe2api' : 'Flow2API';
 }
 
@@ -635,7 +637,7 @@ export default function VideoChannelsPage() {
         return next;
       });
 
-      if (importableIds.length === 0) {
+      if (importableIds.length === 0 && channel.type !== 'vividai') {
         toast({ title: `当前 ${channelLabel} 模型都已导入，无需重复导入` });
         return;
       }
@@ -645,7 +647,7 @@ export default function VideoChannelsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           channelId: channel.id,
-          modelIds: importableIds,
+          modelIds: channel.type === 'vividai' ? remoteItems.map(item => item.id) : importableIds,
         }),
       });
       const importData = await importRes.json().catch(() => ({}));
@@ -654,7 +656,7 @@ export default function VideoChannelsPage() {
       }
 
       toast({
-        title: `${channelLabel} 一键导入完成`,
+        title: channel.type === 'vividai' ? `新增 ${importData.data.created} 个，刷新 ${importData.data.refreshed} 个模型` : `${channelLabel} 一键导入完成`,
         description: `\u65b0\u589e ${importData?.data?.created || 0} \u4e2a\uff0c\u8df3\u8fc7 ${importData?.data?.skipped || 0} \u4e2a`,
       });
 
@@ -1470,7 +1472,7 @@ export default function VideoChannelsPage() {
                 <label key={f.key} className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={modelForm.features[f.key as keyof VideoModelFeatures]}
+                    checked={modelForm.features[f.key as Exclude<keyof VideoModelFeatures, 'vividai'>]}
                     onChange={(e) => setModelForm({
                       ...modelForm,
                       features: { ...modelForm.features, [f.key]: e.target.checked }
@@ -1637,7 +1639,9 @@ export default function VideoChannelsPage() {
                           ) : (
                             <>
                               <div className="rounded-xl border border-border/70 bg-card/50 px-3 py-2 text-xs text-foreground/50">
-                                \u5df2\u62c9\u53d6 {remoteFlowModels.length} \u4e2a\u8fdc\u7aef\u6a21\u578b\uff0c\u5176\u4e2d {flowImportableCount} \u4e2a\u5c1a\u672a\u5bfc\u5165\u3002\u53ef\u76f4\u63a5\u5168\u9009\u5bfc\u5165\uff0c\u6216\u53ea\u52fe\u9009\u9700\u8981\u7684\u6a21\u578b\u3002
+                                {flowImportableCount === 0
+                                  ? `\u5df2\u62c9\u53d6 ${remoteFlowModels.length} \u4e2a\u8fdc\u7aef\u6a21\u578b\uff0c\u5168\u90e8\u5df2\u5bfc\u5165\u3002`
+                                  : `\u5df2\u62c9\u53d6 ${remoteFlowModels.length} \u4e2a\u8fdc\u7aef\u6a21\u578b\uff0c\u5176\u4e2d ${flowImportableCount} \u4e2a\u5c1a\u672a\u5bfc\u5165\u3002\u53ef\u76f4\u63a5\u5168\u9009\u5bfc\u5165\uff0c\u6216\u53ea\u52fe\u9009\u9700\u8981\u7684\u6a21\u578b\u3002`}
                               </div>
                               <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                                 {remoteFlowModels.map((item) => {

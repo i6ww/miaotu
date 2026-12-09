@@ -345,7 +345,13 @@ export async function executeImageGenerationJobPayload(
     const request = await resolveDeferredReferenceImages(payload, metrics);
 
     const upstreamStartedAt = Date.now();
-    const result = await generateImage(request);
+    const result = await generateImage({
+      ...request,
+      onVividJob: async (id) => {
+        payload.generationParams.vividJobId = id;
+        await updateGenerationForExecution(generationId, { params: { ...payload.generationParams, progress: 10 } }, context);
+      },
+    });
     metrics.upstreamDurationMs = elapsedMs(upstreamStartedAt);
 
     await measureDatabaseUpdate(metrics, () =>

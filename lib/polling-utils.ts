@@ -1,3 +1,5 @@
+import { vividVideoErrorReason } from './vivid-video-errors';
+
 export type TaskType = 'image' | 'video';
 
 export type FriendlyGenerationError = {
@@ -84,6 +86,8 @@ export function getGenerationErrorCopy(error: unknown): FriendlyGenerationError 
   const errMsg = error instanceof Error ? error.message : String(error || '');
   const lowerMsg = errMsg.toLowerCase();
   const normalized = errMsg.trim();
+  const vividReason = vividVideoErrorReason(normalized);
+  if (vividReason) return { title: '视频生成失败', reason: vividReason, suggestion: '详情中可查看上游错误码和原文。' };
 
   if (
     /^(?:http\s+)?451\b|\(451\)|(?:status|code|http|request failed)[\s"':=]+451\b/i.test(normalized) ||

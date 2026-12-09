@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { compressImageToWebP, fileToBase64 } from '@/lib/image-compression';
 import { toast } from '@/components/ui/toaster';
 import { CustomSelect } from '@/components/ui/select-custom';
+import { VividVideoForm } from './vivid-video-form';
 import { InlineToggle } from '@/components/generator/inline-toggle';
 import { ReferenceImageInput } from '@/components/generator/reference-image-input';
 import type { Task } from '@/components/generator/result-gallery';
@@ -197,6 +198,7 @@ export function VideoGenerationView({
 
   // 参数状态
   const [aspectRatio, setAspectRatio] = useState<string>('landscape');
+  const [savingId, setSavingId] = useState('');
   const [duration, setDuration] = useState<string>('8s');
   const [prompt, setPrompt] = useState('');
   const [files, setFiles] = useState<Array<{ file: File; preview: string }>>([]);
@@ -261,6 +263,7 @@ export function VideoGenerationView({
     return availableModels.find(m => m.id === selectedModelId) || availableModels[0];
   }, [availableModels, selectedModelId]);
   const isSoraChannel = currentModel?.channelType === 'sora';
+  const isVivid = currentModel?.channelType === 'vividai';
   const isMinimaxH3Channel = currentModel?.channelType === 'minimax-h3';
   const referenceVideoUrls = useMemo(
     () => parseReferenceUrlText(referenceVideoUrlsText),
@@ -382,6 +385,7 @@ export function VideoGenerationView({
         appliedModelRef.current = model.id;
         setAspectRatio(model.defaultAspectRatio);
         setDuration(model.defaultDuration);
+
       }
       if (!model.features.imageToVideo && files.length > 0) {
         clearFiles();
@@ -389,7 +393,7 @@ export function VideoGenerationView({
       if (!model.features.imageToVideo && activeExternalReference) {
         setActiveExternalReference(null);
       }
-      if (model.channelType !== 'minimax-h3') {
+      if (model.channelType !== 'minimax-h3' && model.channelType !== 'vividai') {
         setReferenceVideoUrlsText('');
         setReferenceAudioUrlsText('');
       }
@@ -1211,6 +1215,20 @@ export function VideoGenerationView({
   };
 
 
+  const modelPicker = (<div className="w-full sm:w-[220px] flex-shrink-0">
+                <CustomSelect
+                  value={selectedModelId}
+                  onValueChange={setSelectedModelId}
+                  options={availableModels.map((m) => ({
+                    value: m.id,
+                    label: m.name,
+                    description: m.description,
+                    highlight: m.highlight,
+                  }))}
+                  placeholder="选择模型"
+                />
+              </div>);
+
   return (
     <div
       className={cn(
@@ -1289,7 +1307,13 @@ export function VideoGenerationView({
           </div>
         </div>
 
-        <div className="p-4">
+        <VividVideoForm model={isVivid ? currentModel : undefined} modelPicker={modelPicker} prompt={prompt} setPrompt={setPrompt}
+          onSubmitted={(id, text, model) => {
+            setTasks(prev => [{ id, prompt: text, model: model.name, modelId: model.id, type: 'sora-video', status: 'pending', createdAt: Date.now() }, ...prev]);
+            setDailyUsage(prev => ({ ...prev, videoCount: prev.videoCount + 1 }));
+            void pollTaskStatus(id, text);
+          }} />
+        {!isVivid && <div className="p-4">
           {/* 输入区域：图片上传 + 文本输入 */}
           <div className="flex flex-col sm:flex-row gap-4 mb-4">
             {/* 图片上传区 */}
@@ -1441,19 +1465,7 @@ export function VideoGenerationView({
             {/* Left Parameter Group */}
             <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
               {/* 模型选择 */}
-              <div className="w-full sm:w-[220px] flex-shrink-0">
-                <CustomSelect
-                  value={selectedModelId}
-                  onValueChange={setSelectedModelId}
-                  options={availableModels.map((m) => ({
-                    value: m.id,
-                    label: m.name,
-                    description: m.description,
-                    highlight: m.highlight,
-                  }))}
-                  placeholder="选择模型"
-                />
-              </div>
+              {modelPicker}
 
               {/* 时长选择 */}
               {currentModel && (
@@ -1555,11 +1567,30 @@ export function VideoGenerationView({
               </button>
             </div>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* 结果区域 - 移动端在下面，桌面端在上面 */}
       <div className="order-1 flex-1 min-h-0 overflow-hidden">
+        {tasks.filter(task => task.errorMessage?.startsWith('Video generated; saving failed:')).map(task => (
+          <div key={task.id} className="flex items-center justify-between gap-3 p-2 text-sm">
+            <span>{'\u89c6\u9891\u5df2\u751f\u6210\uff0c\u4fdd\u5b58\u5931\u8d25\u3002\u91cd\u65b0\u4fdd\u5b58\u6210\u529f\u540e\u5c06\u6309\u539f\u8ba2\u5355\u79ef\u5206\u7ed3\u7b97\u3002'} {task.prompt}</span>
+            <button disabled={Boolean(savingId)} onClick={async () => {
+              setSavingId(task.id);
+              try {
+                const response = await fetch('/api/generate/vivid-video/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: task.id }) });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error);
+                setTasks(old => old.filter(t => t.id !== task.id));
+                await Promise.allSettled([loadRecentGenerations(), update()]);
+              } catch(e) { toast({ title: '保存失败', description: (e as Error).message }); }
+              finally { setSavingId(''); }
+            }}>{savingId === task.id ? '保存中…' : '重新保存'}</button>
+          </div>
+        ))}
+        {tasks.filter(task => task.status === 'processing' && availableModels.some(m => m.id === task.modelId && m.channelType === 'vividai')).map(task =>
+          <div key={task.id} className="px-3 py-1 text-xs">{task.progress === 95 ? '保存视频' : '生成中'} · {task.prompt}</div>
+        )}
         <ResultGallery
           generations={generations}
           tasks={tasks}

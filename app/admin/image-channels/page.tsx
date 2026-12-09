@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/toaster';
 import type { ImageChannel, ImageModel, ImageModelFeatures } from '@/types';
 
 const CHANNEL_TYPES = [
+  { value: 'vividai', label: 'VividAI', description: 'VividAI Images' },
   { value: 'apexerapi', label: 'ztyunjuan', description: 'ztyunjuan image gateway' },
   { value: 'openai-compatible', label: 'OpenAI Images', description: 'OpenAI /v1/images/generations API' },
   { value: 'openai-edits', label: 'OpenAI Edits', description: 'OpenAI /v1/images/edits API' },
@@ -155,6 +156,8 @@ const buildGeminiProModelGroups = (_baseModel: string): SizeResolutionGroup[] =>
 };
 
 type RemoteModelOption = {
+  qualities?: string[];
+  refImages?: number;
   id: string;
   owned_by: string;
 };
@@ -221,6 +224,7 @@ const CHANNEL_FORM_GUIDES: Record<ImageAdminChannelType, {
     hint: '创建渠道后建议直接套用 GPT Image 2 预设，模型会默认要求上传参考图。',
     recommendedAction: '先保存渠道，再套用 GPT Image 2 预设',
   },
+  vividai: { defaultName: 'VividAI', summary: 'VividAI Images', hint: 'https://vividai.run', baseUrlExample: 'https://vividai.run', recommendedAction: 'Import models from /v1/models' },
   apexerapi: {
     defaultName: 'ztyunjuan',
     summary: '适合接入 ztyunjuan，覆盖 Gemini、Banana Pro、Banana 2 和 GPT Image 2。',
@@ -263,6 +267,7 @@ const CHANNEL_FORM_GUIDES: Record<ImageAdminChannelType, {
 };
 
 const MANUAL_PRESET_OPTIONS: Record<ImageAdminChannelType, ModelPresetOption[]> = {
+  vividai: [],
   apexerapi: [
     { id: 'general', label: 'Banana 2', description: 'ztyunjuan gemini_3.1_flash_image_preview。' },
     { id: 'hd', label: 'Banana Pro', description: 'ztyunjuan gemini_3.0_pro_image_preview，多档分辨率。' },
@@ -1143,6 +1148,8 @@ export default function ImageChannelsPage() {
       // Add ungrouped models
       for (const modelId of Array.from(selectedRemoteModels)) {
         if (existingApiModels.has(modelId)) continue;
+        const vividRatios = ['1:1', '3:2', '2:3', '3:4', '4:3', '16:9', '9:16', '21:9'];
+        const vivid = remoteChannelType === 'vividai' ? remoteModels.find(item => item.id === modelId) : undefined;
         const nextSortOrder = getChannelModels(remoteModelsChannelId).length + added;
         const res = await fetch('/api/admin/image-models', {
           method: 'POST',
@@ -1154,18 +1161,22 @@ export default function ImageChannelsPage() {
             description: '',
             features: {
               textToImage: !isOpenAIEditsChannel,
-              imageToImage: true,
+              imageToImage: vivid ? Boolean(vivid.refImages) : true,
               upscale: false,
               matting: false,
-              multipleImages: isOpenAIEditsChannel,
-              imageSize: false,
+              multipleImages: vivid ? (vivid.refImages || 0) > 1 : isOpenAIEditsChannel,
+              imageSize: Boolean(vivid?.qualities?.length),
               qualityOptions: isOpenAIEditsChannel ? ['low', 'medium', 'high'] : undefined,
             },
-            aspectRatios: ['1:1', '16:9', '9:16'],
-            resolutions: { '1:1': '1024x1024', '16:9': '1792x1024', '9:16': '1024x1792' },
+            imageSizes: vivid?.qualities,
+            defaultImageSize: vivid?.qualities?.[0],
+            aspectRatios: vivid ? vividRatios : ['1:1', '16:9', '9:16'],
+            resolutions: vivid ? Object.fromEntries((vivid.qualities || []).map(size => [
+              size, Object.fromEntries(vividRatios.map(ratio => [ratio, size])),
+            ])) : { '1:1': '1024x1024', '16:9': '1792x1024', '9:16': '1024x1792' },
             defaultAspectRatio: '1:1',
             requiresReferenceImage: isOpenAIEditsChannel,
-            enabled: true,
+            enabled: !vivid,
             costPerGeneration: 10,
             sortOrder: nextSortOrder,
           }),
@@ -1847,7 +1858,7 @@ export default function ImageChannelsPage() {
                       >
                         <Plus className="w-4 h-4" />
                       </button>
-                      {(channel.type === 'apexerapi' || channel.type === 'openai-chat' || channel.type === 'openai-compatible' || channel.type === 'openai-edits') && (
+                      {(channel.type === 'vividai' || channel.type === 'apexerapi' || channel.type === 'openai-chat' || channel.type === 'openai-compatible' || channel.type === 'openai-edits') && (
                         <button
                           onClick={() => fetchRemoteModels(channel.id)}
                           disabled={fetchingRemoteModels}

@@ -90,6 +90,8 @@ export interface Generation {
 
 // 生成参数
 export interface GenerationParams {
+  vividStage?: 'generating' | 'saving';
+  vividJobId?: string;
   model?: string;
   modelId?: string;
   aspectRatio?: string;
@@ -177,6 +179,7 @@ export interface ModelDisabledConfig {
 
 // 渠道类型 - 决定请求方式
 export type ChannelType =
+  | 'vividai'
   | 'apexerapi'
   | 'openai-compatible'
   | 'openai-edits'
@@ -190,6 +193,7 @@ export type ChannelType =
 
 // Video channel types (for /admin/video-channels)
 export type VideoChannelType =
+  | 'vividai'
   | 'apexerapi'
   | 'sora'
   | 'openai-compatible'
@@ -280,6 +284,7 @@ export interface SafeImageModel {
 
 // 视频模型功能特性
 export interface VideoModelFeatures {
+  vividai?: { qualities: string[]; durations: number[]; refImages: number; refVideos: number; refAudios: number; refVideoSeconds?: number; refAudioSeconds?: number; durationMode?: string };
   textToVideo: boolean;      // 文生视频
   imageToVideo: boolean;     // 图生视频
   videoToVideo: boolean;     // 视频转视频
@@ -643,6 +648,11 @@ export interface ApiResponse<T = unknown> {
 
 // Sora 生成请求
 export interface SoraGenerateRequest {
+  vividDuration?: number;
+  vividReferenceKeys?: string[];
+  vividReceipts?: string[];
+  vividQuality?: string;
+  onVividJob?: (id: string) => Promise<void>;
   prompt: string;
   model: string; // sora2-landscape-10s, sora-image 等
   modelId?: string;

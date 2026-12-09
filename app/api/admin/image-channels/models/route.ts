@@ -1,4 +1,5 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+﻿import { vividModels } from '@/lib/vividai';
+import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { getImageChannel } from '@/lib/db';
@@ -297,6 +298,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Channel has no baseUrl configured' }, { status: 400 });
     }
 
+    if (channel.type === 'vividai') {
+      const rows = await vividModels({ baseUrl: channel.baseUrl, apiKey: (channel.apiKey || '').split(',')[0].trim() }, 'image');
+      const models = rows.map(({ id, qualities, refImages }) => ({ id, owned_by: 'VividAI', qualities, refImages }));
+      return NextResponse.json({ success: true, data: groupParam === 'true' ? { grouped: [], ungrouped: models } : models });
+    }
     if (
       channel.type !== 'apexerapi' &&
       channel.type !== 'openai-chat' &&

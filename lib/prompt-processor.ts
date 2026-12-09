@@ -240,7 +240,7 @@ function validateOptions(options: PromptProcessingOptions): void {
   }
 }
 
-export async function processVideoPrompt(originalPrompt: string): Promise<ProcessedPromptResult> {
+export async function processVideoPrompt(originalPrompt: string, preserveMentions = false): Promise<ProcessedPromptResult> {
   const basePrompt = (originalPrompt || '').trim();
   if (!basePrompt) {
     return {
@@ -267,6 +267,11 @@ export async function processVideoPrompt(originalPrompt: string): Promise<Proces
   }
 
   validateOptions(options);
+  if (preserveMentions) {
+    const instruction = '\nPreserve each numbered @ reference token exactly as written, in its original order and attached to the same subject or action.';
+    options.filterPrompt += instruction;
+    options.translatePrompt += instruction;
+  }
 
   let currentPrompt = basePrompt;
   let filteredPrompt: string | undefined;

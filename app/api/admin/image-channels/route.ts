@@ -13,6 +13,7 @@ import type { ChannelType } from '@/types';
 export const dynamic = 'force-dynamic';
 
 const IMAGE_CHANNEL_TYPES: ChannelType[] = [
+  'vividai',
   'apexerapi',
   'openai-compatible',
   'openai-edits',
@@ -26,6 +27,7 @@ const IMAGE_CHANNEL_TYPES: ChannelType[] = [
 ];
 
 const IMAGE_CHANNEL_TYPE_ALIASES: Record<string, ChannelType> = {
+  vividai: 'vividai',
   apexerapi: 'apexerapi',
   apexer: 'apexerapi',
   apexer_api: 'apexerapi',
