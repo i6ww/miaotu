@@ -15,7 +15,7 @@ export async function GET() {
 
     const count = await getPendingGenerationsCount();
 
-    return NextResponse.json({ success: true, data: { count } });
+    return NextResponse.json({ success: true, data: { count, balance: session.user.balance } });
   } catch (error) {
     console.error('[API] Failed to get pending count:', error);
     return NextResponse.json(
