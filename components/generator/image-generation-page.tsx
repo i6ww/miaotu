@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { compressImageToWebP, fileToBase64 } from '@/lib/image-compression';
+import { MAX_REFERENCE_IMAGES } from '@/lib/image-limits';
 import type { Generation, SafeImageModel, DailyLimitConfig } from '@/types';
 import { toast } from '@/components/ui/toaster';
 import type { Task } from '@/components/generator/result-gallery';
@@ -300,6 +301,7 @@ export function ImageGenerationPage({
   const handleAddReferenceFiles = useCallback(
     (selectedFiles: File[]) => {
       const nextImages: Array<{ file: File; preview: string }> = [];
+      const availableSlots = MAX_REFERENCE_IMAGES - imagesRef.current.length;
       let hasOversizedImage = false;
 
       for (const file of selectedFiles) {
@@ -308,6 +310,11 @@ export function ImageGenerationPage({
         if (file.size > 15 * 1024 * 1024) {
           hasOversizedImage = true;
           continue;
+        }
+
+        if (nextImages.length >= availableSlots) {
+          toast({ title: `\u6700\u591a\u652f\u6301\u4e0a\u4f20 ${MAX_REFERENCE_IMAGES} \u5f20\u53c2\u8003\u56fe` });
+          break;
         }
 
         nextImages.push({
@@ -330,8 +337,10 @@ export function ImageGenerationPage({
       if (nextImages.length > 0) {
         setError('');
         onClearExternalReference?.();
-        setImages((prev) => [...prev, ...nextImages]);
+        imagesRef.current = [...imagesRef.current, ...nextImages];
+        setImages(imagesRef.current);
       }
+      return nextImages.length;
     },
     [onClearExternalReference]
   );
@@ -944,7 +953,7 @@ export function ImageGenerationPage({
                 <ReferenceImageInput
                   images={images}
                   externalReference={externalReference}
-                  emptyLabel="参考图"
+                  emptyLabel={`\u53c2\u8003\u56fe (\u6700\u591a${MAX_REFERENCE_IMAGES}\u5f20)`}
                   externalBadge="生成结果"
                   onAddFiles={handleAddReferenceFiles}
                   onRemoveImage={handleRemoveReferenceImage}

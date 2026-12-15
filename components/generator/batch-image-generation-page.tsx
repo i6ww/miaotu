@@ -22,6 +22,7 @@ import { CustomSelect } from '@/components/ui/select-custom';
 import { GenerationErrorAlert } from '@/components/generator/generation-error-alert';
 import { cn, formatBalance } from '@/lib/utils';
 import { compressImageToWebP, fileToBase64 } from '@/lib/image-compression';
+import { MAX_REFERENCE_IMAGES } from '@/lib/image-limits';
 import {
   DEFAULT_IMAGE_QUALITY,
   IMAGE_QUALITY_OPTIONS,
@@ -73,7 +74,6 @@ type BatchSubmitContext = {
   batchSize: number;
 };
 
-const MAX_IMAGES_PER_TASK = 6;
 const MAX_BATCH_TASKS = 9;
 const DEFAULT_TASK_COUNT = 6;
 const SUBMIT_PARALLELISM = 3;
@@ -468,11 +468,11 @@ export function BatchImageGenerationPage() {
     setTasks((current) =>
       current.map((task) => {
         if (task.id !== taskId) return task;
-        const availableSlots = Math.max(0, MAX_IMAGES_PER_TASK - task.images.length);
+        const availableSlots = Math.max(0, MAX_REFERENCE_IMAGES - task.images.length);
         if (imageFiles.length > availableSlots) {
           toast({
             title: '\u53c2\u8003\u56fe\u5df2\u8fbe\u5230\u4e0a\u9650',
-            description: `\u6bcf\u4e2a\u4efb\u52a1\u6700\u591a\u652f\u6301 ${MAX_IMAGES_PER_TASK} \u5f20\u53c2\u8003\u56fe`,
+            description: `\u6bcf\u4e2a\u4efb\u52a1\u6700\u591a\u652f\u6301 ${MAX_REFERENCE_IMAGES} \u5f20\u53c2\u8003\u56fe`,
           });
         }
         const nextImages = imageFiles.slice(0, availableSlots).map((file) => ({
@@ -1085,7 +1085,7 @@ function TaskCard({
       />
 
       <div className="grid grid-cols-3 gap-1.5">
-        {Array.from({ length: Math.max(3, Math.min(MAX_IMAGES_PER_TASK, task.images.length + 1)) }).map((_, slotIndex) => {
+        {Array.from({ length: Math.max(3, Math.min(MAX_REFERENCE_IMAGES, task.images.length + 1)) }).map((_, slotIndex) => {
           const image = task.images[slotIndex];
           return image ? (
             <div key={image.id} className="group relative aspect-square overflow-hidden rounded-lg border border-border/70 bg-card/60">

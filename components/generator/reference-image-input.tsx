@@ -25,7 +25,7 @@ type ReferenceImageInputProps = {
   emptyLabel?: string;
   externalBadge?: string;
   listenForPaste?: boolean;
-  onAddFiles: (files: File[]) => void;
+  onAddFiles: (files: File[]) => number | void;
   onRemoveImage: (index: number) => void;
   onClearExternalReference?: () => void;
 };
@@ -113,10 +113,11 @@ export function ReferenceImageInput({
         return;
       }
 
-      onAddFiles(imageFiles);
+      const added = onAddFiles(imageFiles) ?? imageFiles.length;
+      if (!added) return;
       setIsExpanded(true);
 
-      if (source === 'paste') {
+      if (source === 'paste' && added === imageFiles.length) {
         toast({
           title: '已粘贴参考图',
           description: `添加 ${imageFiles.length} 张图片`,
@@ -141,8 +142,10 @@ export function ReferenceImageInput({
           return;
         }
 
-        onAddFiles(files);
+        const added = onAddFiles(files) ?? files.length;
+        if (!added) return;
         setIsExpanded(true);
+        if (added < files.length) return;
         toast({
           title: '已读取剪切板图片',
           description: `添加 ${files.length} 张参考图`,

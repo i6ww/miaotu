@@ -22,6 +22,7 @@ import {
 import { checkRateLimit } from '@/lib/rate-limit';
 import { assertPromptsAllowed, isPromptBlockedError } from '@/lib/prompt-blocklist';
 import { resolveImageSize } from '@/lib/v1-images';
+import { MAX_REFERENCE_IMAGES } from '@/lib/image-limits';
 import {
   inferImageSizeLabel as inferNormalizedImageSizeLabel,
   normalizeAspectRatio,
@@ -31,7 +32,6 @@ import type { ChannelType, Generation, GenerationType } from '@/types';
 export const maxDuration = 600;
 export const dynamic = 'force-dynamic';
 
-const MAX_REFERENCE_IMAGES = 6;
 const CLIENT_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const imageTaskCreationPromises = new Map<string, Promise<Generation>>();
 const IMAGE_TYPE_BY_CHANNEL: Record<ChannelType, GenerationType> = {
